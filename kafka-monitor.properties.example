@@ -1,0 +1,98 @@
+# Kafka Monitor configuration
+# Copy to kafka-monitor.properties (next to the jar) or point to it with -Dconfig=<path>.
+# Every key can also be overridden on the command line with -D<key>=<value>.
+
+# ---------------------------------------------------------------- general
+cluster.name=SplashBI Kafka
+server.port=9999
+# 0.0.0.0 = all interfaces, 127.0.0.1 = this machine only
+server.bind=0.0.0.0
+# Set to true when the monitor is served over HTTPS (adds the Secure flag to the session cookie)
+server.cookie.secure=false
+# Sub-path the monitor is published under by a reverse proxy, e.g. /kafka for https://host/kafka/.
+# Leave empty when it is served at the root. Requests with and without the prefix both work.
+server.base.path=
+# Seconds between polls of Kafka and Kafka Connect
+poll.seconds=3
+# true = nobody can change anything (every user is capped at VIEWER)
+readonly=false
+
+# ---------------------------------------------------------------- Kafka
+# Everything after "kafka." is passed unchanged to the Kafka admin/consumer/producer clients.
+# Left commented on the kafka-setup server: monitor-start.sh builds it from BROKER1/2/3_PORT in env.sh.
+# Uncomment to override (for example when running the monitor on another machine).
+#kafka.bootstrap.servers=192.168.4.135:9092,192.168.4.135:9094,192.168.4.135:9096
+#kafka.security.protocol=SASL_SSL
+#kafka.sasl.mechanism=PLAIN
+#kafka.sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="monitor" password="change-me";
+#kafka.ssl.truststore.location=/opt/kafka-monitor/truststore.jks
+#kafka.ssl.truststore.password=change-me
+#kafka.request.timeout.ms=15000
+
+# ---------------------------------------------------------------- Kafka Connect
+# Comma-separated; the monitor fails over to the next URL when one does not answer.
+# Left commented on the kafka-setup server: monitor-start.sh builds it from CONNECT1/2_PORT in env.sh.
+#connect.urls=http://192.168.4.135:8083,http://192.168.4.135:8084
+#connect.username=
+#connect.password=
+
+# ---------------------------------------------------------------- users and sign-in
+# Roles: VIEWER (read only) < OPERATOR (restart/pause connectors, produce, reset offsets) < ADMIN (everything).
+# Easiest: manage users on the Users page of the console (ADMIN only). They are saved in users.file
+# and work at once, without a restart. With no user at all, open the console and create the first ADMIN there.
+# Users can also be fixed here (shown as locked in the console). Create a hash with:
+#   java -jar kafka-monitor-1.0.0.jar hash-password
+# Sign-in is switched on automatically as soon as one user exists (here or on the Users page).
+#auth.user.admin=ADMIN:pbkdf2$210000$<salt>$<hash>
+#auth.user.ops=OPERATOR:pbkdf2$210000$<salt>$<hash>
+#auth.user.viewer=VIEWER:pbkdf2$210000$<salt>$<hash>
+#auth.enabled=true
+auth.session.timeout.minutes=480
+#users.file=kafka-monitor-users.json
+
+# ---------------------------------------------------------------- audit and history
+audit.file=kafka-monitor-audit.log
+# Minutes of chart history kept in memory
+history.minutes=60
+
+# ---------------------------------------------------------------- alerts
+# Consumer lag (messages) above which a group raises a warning
+alerts.lag.threshold=1000
+# Per-group override: alerts.lag.group.<group id>=<threshold>
+#alerts.lag.group.connect-adic-sink=50000
+# Number of consecutive polls a condition must hold before the alert fires
+alerts.for.polls=2
+# Optional: POST {"text": "...", "alert": {...}} to this URL when an alert fires or resolves (Slack/Teams/Google Chat incoming webhook)
+#alerts.webhook.url=https://hooks.slack.com/services/XXX/YYY/ZZZ
+
+# ---------------------------------------------------------------- integrations and limits
+# Prometheus endpoint at /metrics (no sign-in)
+metrics.enabled=true
+# Concurrent live-tail streams allowed
+tail.max.sessions=10
+# Max records scanned per message search
+browse.max.scan=20000
+
+# ---------------------------------------------------------------- log files (Logs page)
+# Log files the Logs page can show, for example the Kafka Connect worker logs, where the
+# Oracle ATP connector writes its messages. The monitor reads the files itself, so it must run
+# on the same server as Kafka Connect (or see the folder through a shared mount).
+# Use forward slashes, also on Windows.
+# With nothing set below, the monitor finds a "logs" folder by itself: first next to its own folder
+# (/u01/kafka/kafka-setup/logs when it runs in /u01/kafka/kafka-setup/monitor), then inside it.
+# Set logs.auto=false to turn that off.
+#logs.auto=true
+# One entry per file: logs.file.<name>=<path>
+#logs.file.connect-8083=/u01/kafka/logs/connect1/connect.log
+#logs.file.connect-8084=/u01/kafka/logs/connect2/connect.log
+#logs.file.broker-1=/u01/kafka/logs/broker1/server.log
+# Or: every *.log file in these folders (and one sub-folder level), comma-separated
+#logs.dirs=/u01/kafka/logs
+# Older (rotated) files next to each log, such as connect-2026-12-10-14.log or server.log.2026-12-10-14,
+# can be picked on the page. Compressed (.gz) files are skipped.
+# Megabytes read per log (current plus rotated files, newest first) for one search
+logs.max.scan.mb=64
+# Log searches that may run at the same time; others wait up to 20 seconds, then get "try again"
+logs.max.searches=2
+# Lowest role allowed to read logs: VIEWER, OPERATOR or ADMIN
+logs.role=VIEWER
